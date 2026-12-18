@@ -1,9 +1,16 @@
-name: Python and MySQL tests
+name: Python and database tests
 on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
     services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: timetable_test
+        ports: ['5432:5432']
+        options: --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=20
       mysql:
         image: mysql:8.4
         env:
@@ -29,4 +36,8 @@ jobs:
       - name: MySQL integration tests
         env:
           TEST_DATABASE_URL: mysql+pymysql://timetable:ci-test-password@127.0.0.1:3306/timetable_test
+        run: pytest -q tests/test_app.py
+      - name: PostgreSQL integration tests
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://postgres:ci-test-password@127.0.0.1:5432/timetable_test
         run: pytest -q tests/test_app.py

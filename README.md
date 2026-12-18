@@ -3,6 +3,14 @@ Timetable Studio — Automated Timetable Generator
 
 A working engineering-college scheduling project using **Python, Flask, HTML, CSS, and MySQL**, matching the supplied project presentation. Small vanilla JavaScript enhancements handle delete confirmations and printing; no frontend framework is required.
 
+## Private accounts on Render
+
+[Deploy on Render](https://dashboard.render.com/blueprint/new?repo=https://github.com/Laasya80/Automated-Timetable-Generator) using the free Flask web service and free PostgreSQL database defined in `render.yaml`. Review both plans before applying the Blueprint. The database expires 30 days after creation. Export timetables before expiry or migrate the database to retain all records.
+
+Open the web service URL and choose **Create your own account**. Each user starts with an empty workspace. Sign in with the same credentials on another device to access saved data. Editing academic records clears only your own generated schedule.
+
+Use a fresh database for this version. Older single-workspace databases need a separate migration to assign records to their owners. The SQLite preview uses a separate file so the previous database stays intact.
+
 ## Netlify browser edition
 
 The standalone version in `web/` starts empty and runs entirely in the browser. Connect this repository to Netlify with no build command and publish directory `web`, or drag that folder to Netlify Drop. No backend or environment variables are needed.
@@ -13,7 +21,7 @@ Data stays in local storage for this browser profile and site. Clearing site dat
 
 ## Flask edition features
 
-- Administrator sign-in with hashed passwords and CSRF-protected forms.
+- Registration and sign-in with hashed passwords, private workspaces and CSRF-protected forms.
 - Add, edit, and delete faculty, sections, subjects, classrooms, and laboratories.
 - Allocate a subject and faculty member to a section with weekly session requirements.
 - Block individual faculty availability slots; configure daily and weekly workload limits.
@@ -36,7 +44,7 @@ $env:SECRET_KEY = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.t
 .\.venv\Scripts\waitress-serve.exe --host=127.0.0.1 --port=5000 --call app:create_app
 ```
 
-Choose a password of at least 10 characters when prompted. Open **http://127.0.0.1:5000**, sign in as `admin`, and click **Generate timetable**. The workspace starts empty. Enter your own faculty, classes/departments, year of study, sections, subjects, rooms, and teaching allocations before generating. The demo stores data in `instance/demo.db`. It is explicitly a SQLite convenience mode; use the next setup for the required MySQL stack. In a new terminal, set `DEMO_SQLITE` and `SECRET_KEY` again before starting the server, or keep them in an ignored `.env` file.
+Choose a password of at least 10 characters when prompted. Open **http://127.0.0.1:5000**, sign in as `admin`, and click **Generate timetable**. The workspace starts empty. Enter your own faculty, classes/departments, year of study, sections, subjects, rooms, and teaching allocations before generating. The demo stores data in `instance/accounts.db`. It is explicitly a SQLite convenience mode; use the next setup for the required MySQL stack. In a new terminal, set `DEMO_SQLITE` and `SECRET_KEY` again before starting the server, or keep them in an ignored `.env` file.
 
 ## MySQL setup (required project stack)
 
@@ -108,7 +116,7 @@ templates/             HTML/Jinja pages
 static/                CSS and small JavaScript enhancements
 tests/                 Scheduler and application integration tests
 docs/PROJECT.md        Architecture and viva explanation
-.github/workflows/     SQLite and MySQL CI checks
+.github/workflows/     SQLite, PostgreSQL and MySQL CI checks
 ```
 
 ## Tests
@@ -136,7 +144,7 @@ Replace the repository URL with yours. If Git asks for your identity, set your o
 
 ## Deployment scope
 
-This is an academic project for a coordinator managing one institution and one current weekly timetable. Use HTTPS and `COOKIE_SECURE=1` for a hosted deployment; set unique credentials and a stable secret key. A public production deployment also needs sign-in rate limiting, database backups, schema migrations, and concurrency controls for multiple coordinators. The app does not implement those operational features.
+This is an academic project for multiple users, each managing one current weekly timetable. Use HTTPS and `COOKIE_SECURE=1` for a hosted deployment; set unique credentials and a stable secret key. A public production deployment also needs sign-in rate limiting, database backups, schema migrations, and concurrency controls for multiple coordinators. The app does not implement those operational features.
 
 ## Reference documentation
 

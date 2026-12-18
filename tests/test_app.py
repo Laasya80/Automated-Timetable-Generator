@@ -16,7 +16,8 @@ def app():
     with app.app_context():
         db.create_all()
         db.session.add(User(username='admin', password_hash=generate_password_hash('test-password-123')))
-        seed_data()
+        db.session.flush()
+        seed_data(db.session.scalar(select(User.id)))
         db.session.commit()
     yield app
     with app.app_context():
@@ -138,3 +139,31 @@ def test_new_workspace_is_empty_and_sections_require_year(app):
     invalid=client.post('/manage/sections',data={'csrf_token':csrf,'class_name':'ECE','year':'99','name':'B','size':'45'})
     assert 'Choose a valid year' in invalid.text
     assert app.test_cli_runner().invoke(args=['seed-demo']).exit_code != 0
+
+
+def test_private_workspaces(app):
+    first, second = app.test_client(), app.test_client()
+    login(first)
+    first.post('/generate', data={'csrf_token': token(first, '/')})
+    original = first.get('/export.csv').data
+    assert b'CS301' in original
+    credentials = dict(username='another-user', password='another-password')
+    page = second.post('/register', data=dict(credentials, csrf_token=token(second, '/register')),
+                       follow_redirects=True)
+    assert 'Your workspace is empty' in page.text
+    csrf = token(second, '/')
+    assert 'Ananya' not in second.get('/manage/faculty').text
+    assert second.get('/manage/faculty?edit=1').status_code == 404
+    assert second.get('/export.csv?id=1').status_code == 404
+    assert b'CS301' not in second.get('/export.csv').data
+    fields = dict(name='Dr. Ananya Rao', max_daily=4, max_weekly=22, csrf_token=csrf)
+    assert second.post('/manage/faculty', data=dict(fields, id=1)).status_code == 404
+    assert second.post('/manage/faculty/1/delete', data={'csrf_token':csrf}).status_code == 404
+    assert second.post('/manage/faculty', data=fields).status_code == 302
+    assert first.get('/export.csv').data == original
+    second.post('/logout', data={'csrf_token':csrf})
+    third = app.test_client()
+    third.post('/login', data=dict(credentials, csrf_token=token(third)))
+    assert 'Ananya' in third.get('/manage/faculty').text
+    assert 'Vikram' not in third.get('/manage/faculty').text
+    assert 'Not generated yet' in third.get('/').text

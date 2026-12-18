@@ -42,12 +42,14 @@ def create_app(config=None):
     secret = os.getenv("SECRET_KEY")
     if not secret and not demo and not (config and config.get("TESTING")):
         raise RuntimeError("Set SECRET_KEY in .env. See .env.example and README.md.")
-    uri = os.getenv("DATABASE_URL") or os.getenv("MYSQL_URL") or ("sqlite:///demo.db" if demo else URL.create(
+    uri = os.getenv("DATABASE_URL") or os.getenv("MYSQL_URL") or ("sqlite:///accounts.db" if demo else URL.create(
         "mysql+pymysql", username=os.getenv("DB_USER", "timetable"), password=os.getenv("DB_PASSWORD", ""),
         host=os.getenv("DB_HOST", "127.0.0.1"), port=int(os.getenv("DB_PORT", "3306")),
         database=os.getenv("DB_NAME", "timetable"), query={"charset": "utf8mb4"}))
     if isinstance(uri, str) and uri.startswith("mysql://"):
         uri = uri.replace("mysql://", "mysql+pymysql://", 1)
+    if isinstance(uri, str) and uri.startswith(("postgres://", "postgresql://")):
+        uri = "postgresql+psycopg://" + uri.split("://", 1)[1]
     app.config.update(SECRET_KEY=secret or secrets.token_hex(32), SQLALCHEMY_DATABASE_URI=uri,
                       SQLALCHEMY_TRACK_MODIFICATIONS=False, SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
                       SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
@@ -58,8 +60,17 @@ def create_app(config=None):
         app.config.update(config)
     db.init_app(app)
 
+    def owned(model):
+        return select(model).where(model.owner_id == session["user_id"])
+
+    def record(model, item_id):
+        item = db.session.scalar(owned(model).where(model.id == item_id))
+        if item is None:
+            abort(404)
+        return item
+
     def all_rows(model):
-        return db.session.scalars(select(model).order_by(model.id)).all()
+        return db.session.scalars(owned(model).order_by(model.id)).all()
 
     def csrf_token():
         if "csrf" not in session:
@@ -85,7 +96,8 @@ def create_app(config=None):
     def login_required(view):
         @wraps(view)
         def wrapper(*args, **kwargs):
-            if not session.get("user_id"):
+            if not session.get("user_id") or db.session.get(User, session["user_id"]) is None:
+                session.clear()
                 return redirect(url_for("login"))
             return view(*args, **kwargs)
         return wrapper
@@ -95,16 +107,38 @@ def create_app(config=None):
         return dict(csrf_token=csrf_token, entities=ENTITIES, days=DAYS, periods=PERIODS, demo_mode=app.config["DEMO_MODE"])
 
     def invalidate():
-        db.session.execute(db.delete(Entry))
-        db.session.execute(db.delete(Schedule))
+        db.session.execute(db.delete(Entry).where(Entry.owner_id == session["user_id"]))
+        db.session.execute(db.delete(Schedule).where(Schedule.owner_id == session["user_id"]))
+
+    @app.route("/register", methods=["GET", "POST"])
+    def register():
+        if request.method == "POST":
+            name = request.form.get("username", "").strip()
+            password = request.form.get("password", "")
+            if not 3 <= len(name) <= 80 or not 10 <= len(password) <= 256:
+                flash("Use 3–80 characters for your username and 10–256 for your password.", "error")
+            else:
+                user = User(username=name, password_hash=generate_password_hash(password))
+                db.session.add(user)
+                try:
+                    db.session.commit()
+                except IntegrityError:
+                    db.session.rollback()
+                    flash("That username is taken. Choose another.", "error")
+                else:
+                    session.clear()
+                    session.update(user_id=user.id, username=user.username)
+                    session.permanent = True
+                    return redirect(url_for("dashboard"))
+        return render_template("login.html", registering=True)
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
         if request.method == "POST":
-            user = db.session.scalar(select(User).where(User.username == request.form.get("username", "")))
+            user = db.session.scalar(select(User).where(User.username == request.form.get("username", "").strip()))
             if user and check_password_hash(user.password_hash, request.form.get("password", "")):
                 session.clear()
-                session["user_id"] = user.id
+                session.update(user_id=user.id, username=user.username)
                 session.permanent = True
                 return redirect(url_for("dashboard"))
             flash("Incorrect username or password.", "error")
@@ -119,18 +153,18 @@ def create_app(config=None):
     @login_required
     def dashboard():
         courses = all_rows(Course)
-        return render_template("dashboard.html", counts={k: db.session.query(v[0]).count() for k, v in ENTITIES.items()},
-                               schedule=db.session.scalar(select(Schedule)), courses=courses,
+        return render_template("dashboard.html", counts={k: db.session.query(v[0]).filter_by(owner_id=session["user_id"]).count() for k, v in ENTITIES.items()},
+                               schedule=db.session.scalar(owned(Schedule)), courses=courses,
                                hours=sum(c.sessions * c.subject.duration for c in courses),
                                faculty=all_rows(Faculty), sections=all_rows(Section))
 
     def choices():
         return {"faculty": [(x.id, x.name) for x in all_rows(Faculty)], "section": [(x.id, x.display_name) for x in all_rows(Section)],
-                "subject": [(x.id, f"{x.code} · {x.name}") for x in all_rows(Subject)],
+                "subject": [(x.id, f"{x.code} Â· {x.name}") for x in all_rows(Subject)],
                 "room_type": [("classroom", "Classroom"), ("lab", "Laboratory")],
                 "duration": [(1, "1 period"), (2, "2 consecutive periods")],
                 "year": [(i, f"Year {i}") for i in range(1, 7)],
-                "day": list(enumerate(DAYS)), "period": [(i, f"P{i+1} · {p}") for i, p in enumerate(PERIODS)]}
+                "day": list(enumerate(DAYS)), "period": [(i, f"P{i+1} Â· {p}") for i, p in enumerate(PERIODS)]}
 
     def parse_fields(fields):
         result = {}
@@ -166,12 +200,12 @@ def create_app(config=None):
         if entity not in ENTITIES:
             abort(404)
         model, title, fields = ENTITIES[entity]
-        editing = db.session.get(model, request.args.get("edit", type=int)) if request.args.get("edit", type=int) else None
+        editing = record(model, request.args.get("edit", type=int)) if request.args.get("edit", type=int) else None
         if request.method == "POST":
             try:
                 values = parse_fields(fields)
                 raw_id = request.form.get("id")
-                item = db.session.get(model, int(raw_id)) if raw_id else model()
+                item = record(model, int(raw_id)) if raw_id else model(owner_id=session["user_id"])
                 if item is None:
                     abort(404)
                 for key, value in values.items():
@@ -198,16 +232,16 @@ def create_app(config=None):
         if entity not in ENTITIES:
             abort(404)
         model = ENTITIES[entity][0]
-        item = db.get_or_404(model, item_id)
+        item = record(model, item_id)
         if model in (Faculty, Section, Subject):
             column = {Faculty: Course.faculty_id, Section: Course.section_id, Subject: Course.subject_id}[model]
-            if db.session.scalar(select(Course.id).where(column == item_id).limit(1)):
+            if db.session.scalar(select(Course.id).where(Course.owner_id == session["user_id"], column == item_id).limit(1)):
                 flash("Remove the related teaching allocations first.", "error")
                 return redirect(url_for("manage", entity=entity))
         try:
             invalidate()
             if model is Faculty:
-                db.session.execute(db.delete(Unavailable).where(Unavailable.faculty_id == item_id))
+                db.session.execute(db.delete(Unavailable).where(Unavailable.owner_id == session["user_id"]).where(Unavailable.faculty_id == item_id))
             db.session.delete(item)
             db.session.commit()
             flash("Record deleted. Regenerate the timetable after making changes.", "success")
@@ -229,8 +263,8 @@ def create_app(config=None):
             result = generate(courses, rooms, faculty, blocked)
             invalidate()
             for a in result:
-                db.session.add(Entry(course_id=a.course_id, room_id=a.room_id, day=a.day, period=a.period, duration=a.duration))
-            db.session.add(Schedule(meetings=len(result)))
+                db.session.add(Entry(owner_id=session["user_id"], course_id=a.course_id, room_id=a.room_id, day=a.day, period=a.period, duration=a.duration))
+            db.session.add(Schedule(owner_id=session["user_id"], meetings=len(result)))
             db.session.commit()
             flash(f"Timetable generated: {len(result)} sessions, with all scheduling constraints satisfied.", "success")
             return redirect(url_for("timetable"))
@@ -251,7 +285,7 @@ def create_app(config=None):
         filtered = [e for e in entries if (e.room_id if view == "room" else getattr(e.course, f"{view}_id")) == selected]
         grid = {(e.day, p): e for e in filtered for p in range(e.period, e.period + e.duration)}
         return dict(view=view, items=items, selected=selected, grid=grid, filtered=filtered,
-                    schedule=db.session.scalar(select(Schedule)))
+                    schedule=db.session.scalar(owned(Schedule)))
 
     @app.get("/timetable")
     @login_required

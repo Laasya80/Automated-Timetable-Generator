@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: laasya80-timetable-studio
+    runtime: docker
+    region: singapore
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: laasya80-timetable-data
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "1"
+
+databases:
+  - name: laasya80-timetable-data
+    region: singapore
+    plan: free
+    ipAllowList: []
