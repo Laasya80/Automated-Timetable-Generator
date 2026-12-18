@@ -3,7 +3,15 @@ Timetable Studio — Automated Timetable Generator
 
 A working engineering-college scheduling project using **Python, Flask, HTML, CSS, and MySQL**, matching the supplied project presentation. Small vanilla JavaScript enhancements handle delete confirmations and printing; no frontend framework is required.
 
-## Features
+## Netlify browser edition
+
+The standalone version in `web/` starts empty and runs entirely in the browser. Connect this repository to Netlify with no build command and publish directory `web`, or drag that folder to Netlify Drop. No backend or environment variables are needed.
+
+Add faculty, classes and sections, rooms, subjects, then teaching allocations. Set unavailable periods if needed and choose **Generate timetable**. Use **Weekly timetable** to filter by class, teacher or room, export CSV or print.
+
+Data stays in local storage for this browser profile and site. Clearing site data deletes the workspace. This edition has no login, shared database or synchronization. The Flask edition below supports administrator access and MySQL.
+
+## Flask edition features
 
 - Administrator sign-in with hashed passwords and CSRF-protected forms.
 - Add, edit, and delete faculty, sections, subjects, classrooms, and laboratories.
@@ -62,15 +70,6 @@ docker compose exec web flask --app app create-admin
 ```
 
 Open http://127.0.0.1:5000. The database persists in the `mysql_data` volume. Stop with `docker compose down`; this retains the data. The web app is bound to localhost by default. `docker compose logs web` shows startup errors.
-
-## Netlify with Flask and MySQL on Render
-
-The Render blueprint provisions a paid private MySQL service with a 1 GB disk and a free Flask web service in Singapore. Review charges before applying it. The free web service can take time to wake up after inactivity.
-
-1. Deploy the repository as a Render Blueprint using `render.yaml`. Wait for the web service's `/health` endpoint to return HTTP 200.
-2. Set `FLASK_ORIGIN` on Netlify to the Render web service's HTTPS URL without a path. Keep database credentials and admin secrets on Render.
-3. Deploy the repository on Netlify. The build publishes CSS and JavaScript and proxies other requests to Flask.
-4. Sign in at the Netlify URL as `admin` using the generated `INITIAL_ADMIN_PASSWORD` from the Render web service. Store it privately. All administrators share one college workspace.
 
 ## Demo walkthrough
 

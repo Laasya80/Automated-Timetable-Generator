@@ -1,3 +1,8 @@
 [build]
-  command = "python3 deploy/netlify_build.py"
-  publish = "dist"
+  publish = "web"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    X-Content-Type-Options = "nosniff"
