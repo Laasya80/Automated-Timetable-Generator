@@ -6,4 +6,4 @@ COPY . .
 RUN useradd --create-home appuser && chown -R appuser:appuser /app
 USER appuser
 EXPOSE 5000
-CMD ["sh", "-c", "flask --app app init-db && waitress-serve --host=0.0.0.0 --port=5000 --call app:create_app"]
+CMD ["sh", "-c", "flask --app app init-db && exec waitress-serve --host=0.0.0.0 --port=${PORT:-5000} --call app:create_app"]

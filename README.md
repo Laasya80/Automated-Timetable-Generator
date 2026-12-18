@@ -63,6 +63,19 @@ docker compose exec web flask --app app create-admin
 
 Open http://127.0.0.1:5000. The database persists in the `mysql_data` volume. Stop with `docker compose down`; this retains the data. The web app is bound to localhost by default. `docker compose logs web` shows startup errors.
 
+## Deploy on Railway
+
+Create a project with a MySQL service named `MySQL` and a web service connected to the GitHub repository. Set these variables on the web service using Railway's Variables tab.
+
+| Variable | Value |
+| --- | --- |
+| `MYSQL_URL` | `${{MySQL.MYSQL_URL}}` |
+| `SECRET_KEY` | A unique, stable random key (32 random bytes or more) |
+| `INITIAL_ADMIN_PASSWORD` | A separate random password of at least 16 characters |
+| `COOKIE_SECURE` | `1` |
+
+Deploy the web service and generate an HTTPS domain once the health check passes. Sign in as `admin` using your initial password. Remove `INITIAL_ADMIN_PASSWORD` from Railway after the first successful login. Restarting the service preserves existing accounts and academic data. All administrators share one college workspace.
+
 ## Demo walkthrough
 
 1. Sign in and add your faculty, classes/departments, years, sections, subjects, and rooms.

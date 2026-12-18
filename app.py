@@ -42,10 +42,12 @@ def create_app(config=None):
     secret = os.getenv("SECRET_KEY")
     if not secret and not demo and not (config and config.get("TESTING")):
         raise RuntimeError("Set SECRET_KEY in .env. See .env.example and README.md.")
-    uri = os.getenv("DATABASE_URL") or ("sqlite:///demo.db" if demo else URL.create(
+    uri = os.getenv("DATABASE_URL") or os.getenv("MYSQL_URL") or ("sqlite:///demo.db" if demo else URL.create(
         "mysql+pymysql", username=os.getenv("DB_USER", "timetable"), password=os.getenv("DB_PASSWORD", ""),
         host=os.getenv("DB_HOST", "127.0.0.1"), port=int(os.getenv("DB_PORT", "3306")),
         database=os.getenv("DB_NAME", "timetable"), query={"charset": "utf8mb4"}))
+    if isinstance(uri, str) and uri.startswith("mysql://"):
+        uri = uri.replace("mysql://", "mysql+pymysql://", 1)
     app.config.update(SECRET_KEY=secret or secrets.token_hex(32), SQLALCHEMY_DATABASE_URI=uri,
                       SQLALCHEMY_TRACK_MODIFICATIONS=False, SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
                       SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
@@ -284,6 +286,12 @@ def create_app(config=None):
     def init_db():
         """Create missing tables without removing existing data."""
         db.create_all()
+        password = os.getenv("INITIAL_ADMIN_PASSWORD")
+        if password and db.session.scalar(select(User.id).limit(1)) is None:
+            if len(password) < 16:
+                raise click.ClickException("INITIAL_ADMIN_PASSWORD must contain at least 16 characters.")
+            db.session.add(User(username="admin", password_hash=generate_password_hash(password)))
+            db.session.commit()
         click.echo("Database tables ready.")
 
     @app.cli.command("create-admin")
