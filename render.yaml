@@ -1,0 +1,44 @@
+services:
+  - type: pserv
+    name: timetable-mysql
+    runtime: image
+    image:
+      url: docker.io/library/mysql:8.4
+    region: singapore
+    plan: starter
+    disk:
+      name: mysql-data
+      mountPath: /var/lib/mysql
+      sizeGB: 1
+    envVars:
+      - key: MYSQL_ROOT_PASSWORD
+        generateValue: true
+      - key: MYSQL_DATABASE
+        value: timetable
+      - key: MYSQL_USER
+        value: timetable
+      - key: MYSQL_PASSWORD
+        generateValue: true
+  - type: web
+    name: automated-timetable-generator
+    runtime: docker
+    region: singapore
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DB_HOST
+        fromService:
+          type: pserv
+          name: timetable-mysql
+          property: host
+      - key: DB_PASSWORD
+        fromService:
+          type: pserv
+          name: timetable-mysql
+          envVarKey: MYSQL_PASSWORD
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: INITIAL_ADMIN_PASSWORD
+        generateValue: true

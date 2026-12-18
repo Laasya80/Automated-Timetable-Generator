@@ -63,18 +63,14 @@ docker compose exec web flask --app app create-admin
 
 Open http://127.0.0.1:5000. The database persists in the `mysql_data` volume. Stop with `docker compose down`; this retains the data. The web app is bound to localhost by default. `docker compose logs web` shows startup errors.
 
-## Deploy on Railway
+## Netlify with Flask and MySQL on Render
 
-Create a project with a MySQL service named `MySQL` and a web service connected to the GitHub repository. Set these variables on the web service using Railway's Variables tab.
+The Render blueprint provisions a paid private MySQL service with a 1 GB disk and a free Flask web service in Singapore. Review charges before applying it. The free web service can take time to wake up after inactivity.
 
-| Variable | Value |
-| --- | --- |
-| `MYSQL_URL` | `${{MySQL.MYSQL_URL}}` |
-| `SECRET_KEY` | A unique, stable random key (32 random bytes or more) |
-| `INITIAL_ADMIN_PASSWORD` | A separate random password of at least 16 characters |
-| `COOKIE_SECURE` | `1` |
-
-Deploy the web service and generate an HTTPS domain once the health check passes. Sign in as `admin` using your initial password. Remove `INITIAL_ADMIN_PASSWORD` from Railway after the first successful login. Restarting the service preserves existing accounts and academic data. All administrators share one college workspace.
+1. Deploy the repository as a Render Blueprint using `render.yaml`. Wait for the web service's `/health` endpoint to return HTTP 200.
+2. Set `FLASK_ORIGIN` on Netlify to the Render web service's HTTPS URL without a path. Keep database credentials and admin secrets on Render.
+3. Deploy the repository on Netlify. The build publishes CSS and JavaScript and proxies other requests to Flask.
+4. Sign in at the Netlify URL as `admin` using the generated `INITIAL_ADMIN_PASSWORD` from the Render web service. Store it privately. All administrators share one college workspace.
 
 ## Demo walkthrough
 
